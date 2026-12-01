@@ -22,6 +22,7 @@ export const connectDatabase = async (): Promise<void> => {
   try {
     await sequelize.authenticate();
     logger.info("Database connection established successfully.");
+    await import("../models");
     await sequelize.sync({ alter: env.NODE_ENV === "development" });
     logger.info("Database models synchronized.");
   } catch (error) {

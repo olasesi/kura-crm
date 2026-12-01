@@ -2,6 +2,7 @@ import { DataTypes, Model } from "sequelize";
 import { sequelize } from "../config/database";
 import { UserAttributes, UserRole } from "../types";
 import bcrypt from "bcryptjs";
+import { Role } from "./Role";
 
 export interface UserInstance extends Model<UserAttributes>, UserAttributes {
   validatePassword(password: string): Promise<boolean>;
@@ -93,6 +94,9 @@ export const User = sequelize.define<UserInstance>(
     },
   }
 );
+
+User.belongsTo(Role, { foreignKey: "roleId" });
+Role.hasMany(User, { foreignKey: "roleId" });
 
 (User.prototype as UserInstance).validatePassword = async function (
   password: string
