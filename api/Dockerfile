@@ -7,7 +7,6 @@ RUN npm ci --only=production
 
 COPY tsconfig.json ./
 COPY src ./src
-COPY docs ./docs
 RUN npm install typescript tsx --save-dev && npx tsc && npm prune --production
 
 FROM node:20-alpine AS production
