@@ -1,0 +1,155 @@
+name: kura-crm
+
+# Standalone production stack for Kura CRM.
+# Usage: docker compose -f docker-compose.prod.yml up -d --build
+#
+# Only the frontend is published, bound to loopback. Host Nginx terminates TLS
+# and proxies cura-crm.ahmed-olusesi.com to 127.0.0.1:8083.
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: "5000"
+  DB_HOST: mysql
+  DB_USER: ${DB_USER:-crm_user}
+  DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+  DB_NAME: ${DB_NAME:-crm_database}
+  DB_PORT: "3306"
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+  JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET}
+  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+  JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+  CORS_ORIGIN: ${CORS_ORIGIN:-https://cura-crm.ahmed-olusesi.com}
+  RATE_LIMIT_WINDOW_MS: "900000"
+  RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-1000}
+  LOG_LEVEL: ${LOG_LEVEL:-warn}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
+  GRAPHQL_PATH: ${GRAPHQL_PATH:-/graphql}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:-}
+  RECAPTCHA_SECRET_KEY: ${RECAPTCHA_SECRET_KEY:-}
+  SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@kura-crm.com}
+  SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?set SEED_ADMIN_PASSWORD}
+  SEED_MANAGER_EMAIL: ${SEED_MANAGER_EMAIL:-manager@kura-crm.com}
+  SEED_MANAGER_PASSWORD: ${SEED_MANAGER_PASSWORD:?set SEED_MANAGER_PASSWORD}
+  SEED_USER_EMAIL: ${SEED_USER_EMAIL:-user@kura-crm.com}
+  SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:?set SEED_USER_PASSWORD}
+
+services:
+  # ─── Infrastructure ───────────────────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME:-crm_database}
+      MYSQL_USER: ${DB_USER:-crm_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - crm-network
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    networks:
+      - crm-network
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $$REDIS_PASSWORD ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # ─── API ──────────────────────────────────────────────────────────
+  api-init:
+    image: kura-crm-api:latest
+    pull_policy: never
+    restart: "no"
+    container_name: kura-crm-api-init
+    environment:
+      <<: *api-env
+    volumes:
+      - api_logs:/app/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - crm-network
+    command: ["node", "dist/utils/seed.js"]
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    image: kura-crm-api:latest
+    pull_policy: never
+    restart: always
+    container_name: kura-crm-api
+    environment:
+      <<: *api-env
+    volumes:
+      - api_logs:/app/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api-init:
+        condition: service_completed_successfully
+    networks:
+      - crm-network
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "require(''http'').get(''http://127.0.0.1:5000/health'', r => { process.exit(r.statusCode === 200 ? 0 : 1) }).on(''error'', () => process.exit(1))"',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ─── Frontend ─────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_APP_NAME: ${VITE_APP_NAME:-Kura CRM}
+        VITE_APP_VERSION: ${VITE_APP_VERSION:-3.0.0}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+        VITE_GRAPHQL_URL: ${VITE_GRAPHQL_URL:-/graphql}
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_LOG_LEVEL: ${VITE_LOG_LEVEL:-error}
+    image: kura-crm-frontend:latest
+    restart: always
+    container_name: kura-crm-frontend
+    ports:
+      - "127.0.0.1:8083:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - crm-network
+
+volumes:
+  mysql_data:
+  redis_data:
+  api_logs:
+
+networks:
+  crm-network:
+    driver: bridge

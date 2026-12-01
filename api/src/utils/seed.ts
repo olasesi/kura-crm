@@ -4,11 +4,17 @@ import { connectDatabase } from "../config/database";
 import { UserRole } from "../types";
 import { logger } from "../config/logger";
 
+const readSeedValue = (key: string, fallback: string): string => {
+  const value = process.env[key];
+  return value && value.length > 0 ? value : fallback;
+};
+
 const seed = async (): Promise<void> => {
   try {
     await connectDatabase();
 
-    const adminExists = await User.findOne({ where: { email: "admin@kura-crm.com" } });
+    const adminEmail = readSeedValue("SEED_ADMIN_EMAIL", "admin@kura-crm.com");
+    const adminExists = await User.findOne({ where: { email: adminEmail } });
     if (adminExists) {
       logger.info("Seed data already exists, skipping.");
       process.exit(0);
@@ -17,24 +23,24 @@ const seed = async (): Promise<void> => {
     const admin = await User.create({
       firstName: "Super",
       lastName: "Admin",
-      email: "admin@kura-crm.com",
-      password: "Admin123!",
+      email: adminEmail,
+      password: readSeedValue("SEED_ADMIN_PASSWORD", "Admin123!"),
       role: UserRole.ADMIN,
     } as any);
 
     const manager = await User.create({
       firstName: "Manager",
       lastName: "User",
-      email: "manager@kura-crm.com",
-      password: "Manager123!",
+      email: readSeedValue("SEED_MANAGER_EMAIL", "manager@kura-crm.com"),
+      password: readSeedValue("SEED_MANAGER_PASSWORD", "Manager123!"),
       role: UserRole.MANAGER,
     } as any);
 
     const regularUser = await User.create({
       firstName: "Regular",
       lastName: "User",
-      email: "user@kura-crm.com",
-      password: "User123!",
+      email: readSeedValue("SEED_USER_EMAIL", "user@kura-crm.com"),
+      password: readSeedValue("SEED_USER_PASSWORD", "User123!"),
       role: UserRole.USER,
     } as any);
 
