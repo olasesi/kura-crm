@@ -4,7 +4,7 @@ name: kura-crm
 # Usage: docker compose -f docker-compose.prod.yml up -d --build
 #
 # Only the frontend is published, bound to loopback. Host Nginx terminates TLS
-# and proxies cura-crm.ahmed-olusesi.com to 127.0.0.1:8083.
+# and proxies kura-crm.ahmed-olusesi.com to 127.0.0.1:8083.
 
 x-api-env: &api-env
   NODE_ENV: production
@@ -18,7 +18,7 @@ x-api-env: &api-env
   JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET}
   JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
   JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
-  CORS_ORIGIN: ${CORS_ORIGIN:-https://cura-crm.ahmed-olusesi.com}
+  CORS_ORIGIN: ${CORS_ORIGIN:-https://kura-crm.ahmed-olusesi.com}
   RATE_LIMIT_WINDOW_MS: "900000"
   RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-1000}
   LOG_LEVEL: ${LOG_LEVEL:-warn}
